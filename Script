@@ -1,0 +1,205 @@
+local player = game.Players.LocalPlayer
+
+-- GUI
+local gui = Instance.new("ScreenGui")
+gui.Name = "TPGui"
+gui.ResetOnSpawn = false
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local frame = Instance.new("Frame", gui)
+frame.Size = UDim2.new(0, 260, 0, 400)
+frame.Position = UDim2.new(0, 50, 0, 50)
+frame.BackgroundColor3 = Color3.fromRGB(20,20,20)
+frame.Active = true
+frame.Draggable = true
+
+local layout = Instance.new("UIListLayout", frame)
+
+-- Modo
+local modo = "Rapido"
+
+-- NoFall toggle
+local noFallActivo = true
+
+-- Botón modo
+local modeBtn = Instance.new("TextButton", frame)
+modeBtn.Size = UDim2.new(1, 0, 0, 30)
+modeBtn.Text = "Modo: Rapido ⚡"
+
+modeBtn.MouseButton1Click:Connect(function()
+    if modo == "Rapido" then
+        modo = "Sky"
+        modeBtn.Text = "Modo: Sky Port ☁️"
+    else
+        modo = "Rapido"
+        modeBtn.Text = "Modo: Rapido ⚡"
+    end
+end)
+
+-- 🔘 Botón NoFall
+local noFallBtn = Instance.new("TextButton", frame)
+noFallBtn.Size = UDim2.new(1, 0, 0, 30)
+noFallBtn.Text = "NoFall: ON 🟢"
+
+noFallBtn.MouseButton1Click:Connect(function()
+    noFallActivo = not noFallActivo
+    
+    if noFallActivo then
+        noFallBtn.Text = "NoFall: ON 🟢"
+    else
+        noFallBtn.Text = "NoFall: OFF 🔴"
+    end
+end)
+
+-- Botón guardar
+local saveBtn = Instance.new("TextButton", frame)
+saveBtn.Size = UDim2.new(1, 0, 0, 30)
+saveBtn.Text = "Guardar posición"
+
+-- Contenedor
+local container = Instance.new("Frame", frame)
+container.Size = UDim2.new(1, 0, 1, -100)
+container.BackgroundTransparency = 1
+
+local list = Instance.new("UIListLayout", container)
+
+-- Tabla
+local posiciones = {}
+
+-- 📍 UBICACIONES PREDETERMINADAS
+local ubicacionesPredeterminadas = {
+    ["📍 Tumbleweed"] = Vector3.new(-397.0638732910156, 12.349998474121094, 29.207252502441406),
+    ["📍 Fort Arthur"] = Vector3.new(-65.49905395507812, 72.34999084472656, 1267.9986572265625)
+}
+
+local function getCharacter()
+    return player.Character or player.CharacterAdded:Wait()
+end
+
+-- 🛡 ANTI CAÍDA CON TOGGLE
+local function activarAntiCaida(char)
+    local humanoid = char:WaitForChild("Humanoid")
+    local root = char:WaitForChild("HumanoidRootPart")
+
+    humanoid.StateChanged:Connect(function(_, new)
+        if noFallActivo and new == Enum.HumanoidStateType.Freefall then
+            humanoid:ChangeState(Enum.HumanoidStateType.Landed)
+        end
+    end)
+
+    task.spawn(function()
+        while char.Parent do
+            if noFallActivo then
+                root.Velocity = Vector3.new(root.Velocity.X, 0, root.Velocity.Z)
+            end
+            task.wait(0.1)
+        end
+    end)
+end
+
+player.CharacterAdded:Connect(function(char)
+    task.wait(1)
+    activarAntiCaida(char)
+end)
+
+if player.Character then
+    activarAntiCaida(player.Character)
+end
+
+-- ⚡ TELEPORT NORMAL (50 STUDS)
+local function teleportEnPasos(destino)
+    local char = getCharacter()
+    local root = char:FindFirstChild("HumanoidRootPart")
+    
+    if not root then return end
+
+    local origen = root.Position
+    local distancia = (destino - origen).Magnitude
+    local direccion = (destino - origen).Unit
+    
+    local paso = 50
+    local pasos = math.floor(distancia / paso)
+
+    for i = 1, pasos do
+        local nuevaPos = origen + direccion * (paso * i)
+        root.CFrame = CFrame.new(nuevaPos)
+        task.wait(0.03)
+    end
+
+    root.CFrame = CFrame.new(destino)
+end
+
+-- ☁️ SKY PORT
+local function skyPort(destino)
+    local char = getCharacter()
+    local root = char:FindFirstChild("HumanoidRootPart")
+    
+    if not root then return end
+
+    local altura = 200
+
+    local inicio = root.Position
+    local arriba = inicio + Vector3.new(0, altura, 0)
+    root.CFrame = CFrame.new(arriba)
+    task.wait(0.1)
+
+    local destinoArriba = Vector3.new(destino.X, arriba.Y, destino.Z)
+    
+    local distancia = (destinoArriba - arriba).Magnitude
+    local direccion = (destinoArriba - arriba).Unit
+    
+    local paso = 50
+    local pasos = math.floor(distancia / paso)
+
+    for i = 1, pasos do
+        local nuevaPos = arriba + direccion * (paso * i)
+        root.CFrame = CFrame.new(nuevaPos)
+        task.wait(0.03)
+    end
+
+    root.CFrame = CFrame.new(destinoArriba)
+    task.wait(0.1)
+
+    teleportEnPasos(destino)
+end
+
+-- Crear botón
+local function crearBoton(nombre, pos, esFijo)
+    local btn = Instance.new("TextButton", container)
+    btn.Size = UDim2.new(1, 0, 0, 30)
+    btn.Text = nombre
+    
+    btn.MouseButton1Click:Connect(function()
+        if modo == "Rapido" then
+            teleportEnPasos(pos)
+        else
+            skyPort(pos)
+        end
+    end)
+    
+    if not esFijo then
+        btn.MouseButton2Click:Connect(function()
+            btn:Destroy()
+            posiciones[nombre] = nil
+        end)
+    end
+end
+
+-- Crear ubicaciones
+for nombre, pos in pairs(ubicacionesPredeterminadas) do
+    crearBoton(nombre, pos, true)
+end
+
+-- Guardar posición
+saveBtn.MouseButton1Click:Connect(function()
+    local char = getCharacter()
+    local root = char:FindFirstChild("HumanoidRootPart")
+    
+    if root then
+        local nombre = "Pos_" .. tostring(#posiciones + 1)
+        local pos = root.Position
+        
+        posiciones[nombre] = pos
+        crearBoton(nombre, pos, false)
+    end
+end)
